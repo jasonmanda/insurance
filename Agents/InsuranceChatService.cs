@@ -1,10 +1,12 @@
 
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Google.GenAI;
 using Insurance.AI.Api.Models;
 using Insurance.AI.Api.Repositories;
 using Insurance.AI.Api.Security;
 using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
 using Insurance.AI.Api.Contracts;
 using System.Runtime.CompilerServices;
 
@@ -18,6 +20,21 @@ public sealed class InsuranceChatService
     private readonly ILogger<InsuranceChatService> _logger;
 
     private const int MaxAttempts = 4;
+
+    // Preserve Microsoft.Extensions.AI JSON contracts and add reflection metadata
+    // for Agent Framework session types not covered by its source-generated context.
+    private static readonly JsonSerializerOptions SessionJsonOptions = CreateSessionJsonOptions();
+
+    private static JsonSerializerOptions CreateSessionJsonOptions()
+    {
+        var options = new JsonSerializerOptions(AIJsonUtilities.DefaultOptions)
+        {
+            AllowOutOfOrderMetadataProperties = true
+        };
+
+        options.TypeInfoResolverChain.Add(new DefaultJsonTypeInfoResolver());
+        return options;
+    }
 
     public InsuranceChatService(
         InsuranceAgentFactory agentFactory,
@@ -65,6 +82,7 @@ public sealed class InsuranceChatService
 
             session = await agent.DeserializeSessionAsync(
                 document.RootElement.Clone(),
+                jsonSerializerOptions: SessionJsonOptions,
                 cancellationToken: cancellationToken);
         }
 
@@ -76,6 +94,7 @@ public sealed class InsuranceChatService
 
         var serializedSession = await agent.SerializeSessionAsync(
             session,
+            jsonSerializerOptions: SessionJsonOptions,
             cancellationToken: cancellationToken);
 
         var sessionData = serializedSession.GetRawText();
@@ -194,6 +213,7 @@ public sealed class InsuranceChatService
 
             var initialSession = await agent.SerializeSessionAsync(
                 session,
+                jsonSerializerOptions: SessionJsonOptions,
                 cancellationToken: cancellationToken);
 
             conversation = new AIConversation
@@ -222,6 +242,7 @@ public sealed class InsuranceChatService
 
             session = await agent.DeserializeSessionAsync(
                 document.RootElement.Clone(),
+                jsonSerializerOptions: SessionJsonOptions,
                 cancellationToken: cancellationToken);
         }
 
@@ -244,6 +265,7 @@ public sealed class InsuranceChatService
 
         var serializedSession = await agent.SerializeSessionAsync(
             session,
+            jsonSerializerOptions: SessionJsonOptions,
             cancellationToken: cancellationToken);
 
         await _repository.UpdateSessionAsync(
