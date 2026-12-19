@@ -36,6 +36,61 @@ public sealed class InsuranceChatService
         return options;
     }
 
+    // Agent Framework stores polymorphic message/content state inside the session
+    // state bag. Some persisted payloads place "$type" after regular properties,
+    // but the state-bag deserializer requires the discriminator first. Normalize
+    // every JSON object recursively so old and new conversations can be restored.
+    private static JsonElement NormalizeSessionMetadata(JsonElement sessionElement)
+    {
+        using var stream = new MemoryStream();
+
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            WriteMetadataFirst(writer, sessionElement);
+        }
+
+        using var normalizedDocument = JsonDocument.Parse(stream.ToArray());
+        return normalizedDocument.RootElement.Clone();
+    }
+
+    private static void WriteMetadataFirst(Utf8JsonWriter writer, JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+
+                if (element.TryGetProperty("$type", out var discriminator))
+                {
+                    writer.WritePropertyName("$type");
+                    WriteMetadataFirst(writer, discriminator);
+                }
+
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (property.NameEquals("$type"))
+                        continue;
+
+                    writer.WritePropertyName(property.Name);
+                    WriteMetadataFirst(writer, property.Value);
+                }
+
+                writer.WriteEndObject();
+                break;
+
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in element.EnumerateArray())
+                    WriteMetadataFirst(writer, item);
+                writer.WriteEndArray();
+                break;
+
+            default:
+                element.WriteTo(writer);
+                break;
+        }
+    }
+
     public InsuranceChatService(
         InsuranceAgentFactory agentFactory,
         IConversationRepository repository,
@@ -81,7 +136,7 @@ public sealed class InsuranceChatService
                 conversation.SessionData);
 
             session = await agent.DeserializeSessionAsync(
-                document.RootElement.Clone(),
+                NormalizeSessionMetadata(document.RootElement),
                 jsonSerializerOptions: SessionJsonOptions,
                 cancellationToken: cancellationToken);
         }
@@ -241,7 +296,7 @@ public sealed class InsuranceChatService
             using var document = JsonDocument.Parse(conversation.SessionData);
 
             session = await agent.DeserializeSessionAsync(
-                document.RootElement.Clone(),
+                NormalizeSessionMetadata(document.RootElement),
                 jsonSerializerOptions: SessionJsonOptions,
                 cancellationToken: cancellationToken);
         }
