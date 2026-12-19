@@ -48,7 +48,7 @@ public sealed class InsuranceChatService
         _logger = logger;
     }
 
-    public async Task<ChatResponse> SendMessageAsync(
+    public async Task<Contracts.ChatResponse> SendMessageAsync(
         string message,
         Guid? conversationId = null,
         CancellationToken cancellationToken = default)
