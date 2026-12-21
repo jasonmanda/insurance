@@ -65,7 +65,7 @@ public sealed class FakeSeeder
             productIds[product.Code] = (Guid)(await command.ExecuteScalarAsync(cancellationToken))!;
         }
 
-        var today = DateTime.UtcNow.Date;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         foreach (var item in Contracts)
         {
             var startDate = today.AddMonths(-item.MonthsAgo);
