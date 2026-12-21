@@ -1,5 +1,6 @@
 
 using Insurance.AI.Api.Agents;
+using Insurance.AI.Api.Database;
 using Insurance.AI.Api.Contracts;
 using Insurance.AI.Api.Security;
 using Insurance.AI.Api.Services;
@@ -50,6 +51,7 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddScoped<IContractService, ContractService>();
+builder.Services.AddScoped<FakeSeeder>();
 
 builder.Services.AddScoped<InsuranceTools>();
 builder.Services.AddScoped<InsuranceAgentFactory>();
@@ -68,6 +70,14 @@ builder.Services.AddScoped<
     IConversationRepository,
     PostgresConversationRepository>();
 var app = builder.Build();
+
+// Fake data is opt-in and restricted to Development.
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Database:SeedFakeData"))
+{
+    await using var seedScope = app.Services.CreateAsyncScope();
+    var fakeSeeder = seedScope.ServiceProvider.GetRequiredService<FakeSeeder>();
+    await fakeSeeder.SeedAsync();
+}
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var dataSource = scope.ServiceProvider
